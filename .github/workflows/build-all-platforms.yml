@@ -84,11 +84,13 @@ jobs:
         with:
           java-version: '17'
           distribution: 'temurin'
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+          cache: 'gradle'
       - run: npm ci
       - name: Sync Capacitor Android
         run: npm run cap:sync
+      - name: Set gradlew permissions
+        working-directory: android
+        run: chmod +x gradlew
       - name: Build Android APK (Direct install)
         working-directory: android
         run: ./gradlew assembleRelease

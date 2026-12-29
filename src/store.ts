@@ -15,8 +15,16 @@ const THEME_KEY = 'urnotedown:theme';
 const PANES_KEY = 'urnotedown:panes';
 const WIDTHS_KEY = 'urnotedown:widths';
 const SORT_KEY = 'urnotedown:sort';
+const VAULT_NAME_KEY = 'urnotedown:vaultName';
+const RECENTS_KEY = 'urnotedown:recents';
 
 export type SortOption = 'date-desc' | 'date-asc' | 'title-asc' | 'title-desc';
+
+export interface RecentItem {
+  path: string;
+  title: string;
+  time: number;
+}
 
 export type PaneName = 'folders' | 'notes' | 'outline';
 export type Panes = Record<PaneName, boolean>;
@@ -54,6 +62,20 @@ function initialSort(): SortOption {
   return 'date-desc';
 }
 
+function initialVaultName(): string {
+  const saved = typeof localStorage !== 'undefined' ? localStorage.getItem(VAULT_NAME_KEY) : null;
+  return saved || 'Main Vault';
+}
+
+function initialRecents(): RecentItem[] {
+  try {
+    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(RECENTS_KEY) : null;
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
 /** Replace the `from` path prefix of `path` with `to` (used when a folder or note is renamed). */
 function movePath(path: string | null, from: string, to: string): string | null {
   if (path === null) return null;
@@ -73,6 +95,8 @@ interface AppState {
   expanded: Record<string, boolean>;
   query: string;
   sortBy: SortOption;
+  vaultName: string;
+  recents: RecentItem[];
   theme: ThemeId;
   /** Which panes are visible. */
   panes: Panes;
@@ -95,6 +119,13 @@ interface AppState {
   createFolder: (parent: string, name: string) => Promise<void>;
   rename: (path: string, newName: string) => Promise<void>;
   remove: (path: string) => Promise<void>;
+  setVaultName: (name: string) => void;
+  addRecent: (path: string) => void;
+  clearRecents: () => void;
+  importFiles: (files: FileList | File[]) => Promise<void>;
+  exportCurrentNote: () => void;
+  exportAllNotes: () => void;
+  openLocalDirectory: () => Promise<void>;
   flush: () => Promise<void>;
   clearError: () => void;
 }
@@ -147,6 +178,8 @@ export const useApp = create<AppState>((set, get) => {
     expanded: {},
     query: '',
     sortBy: initialSort(),
+    vaultName: initialVaultName(),
+    recents: initialRecents(),
     theme,
     panes: initialPanes(),
     widths: parseWidths(typeof localStorage !== 'undefined' ? localStorage.getItem(WIDTHS_KEY) : null),
@@ -183,6 +216,160 @@ export const useApp = create<AppState>((set, get) => {
     selectNote: async (path) => {
       await get().flush();
       set({ selectedNote: path });
+      if (path) {
+        get().addRecent(path);
+      }
+    },
+
+    setVaultName: (vaultName) => {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(VAULT_NAME_KEY, vaultName);
+      }
+      set({ vaultName });
+    },
+
+    addRecent: (path) => {
+      const title = noteTitle(path);
+      const now = Date.now();
+      const current = get().recents.filter((r) => r.path !== path);
+      const updated = [{ path, title, time: now }, ...current].slice(0, 15);
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(RECENTS_KEY, JSON.stringify(updated));
+      }
+      set({ recents: updated });
+    },
+
+    clearRecents: () => {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.removeItem(RECENTS_KEY);
+      }
+      set({ recents: [] });
+    },
+
+    importFiles: async (fileList) => {
+      await get().flush();
+      const { vault, selectedFolder } = get();
+      const folder = selectedFolder ?? '';
+      let firstImported: string | null = null;
+      for (let i = 0; i < fileList.length; i++) {
+        const file = fileList[i];
+        const text = await file.text();
+        const nameWithoutExt = file.name.replace(/\.(md|markdown|txt)$/i, '');
+        const notePath = await vault.createNote(folder, nameWithoutExt || 'Imported Note');
+        await vault.write(notePath, text);
+        if (!firstImported) firstImported = notePath;
+      }
+      await reload();
+      if (firstImported) {
+        set({ selectedNote: firstImported });
+        get().addRecent(firstImported);
+      }
+    },
+
+    exportCurrentNote: () => {
+      const { selectedNote, contents } = get();
+      if (!selectedNote) return;
+      const title = noteTitle(selectedNote);
+      const content = contents[selectedNote] ?? '';
+      const blob = new Blob([content], { type: 'text/markdown;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${title}.md`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    },
+
+    exportAllNotes: () => {
+      const { entries, contents, vaultName } = get();
+      const notes = entries.filter((e) => e.kind === 'note');
+      const backup = {
+        vaultName,
+        exportedAt: new Date().toISOString(),
+        notes: notes.map((n) => ({
+          path: n.path,
+          modified: n.modified,
+          content: contents[n.path] ?? '',
+        })),
+      };
+      const json = JSON.stringify(backup, null, 2);
+      const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${vaultName.replace(/\s+/g, '_')}_backup.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    },
+
+    openLocalDirectory: async () => {
+      try {
+        if (typeof window !== 'undefined' && 'showDirectoryPicker' in window) {
+          const dirHandle = await (window as any).showDirectoryPicker();
+          await get().flush();
+          const dirVaultName = dirHandle.name;
+          const { vault } = get();
+
+          async function scanDir(handle: any, parentPath: string) {
+            for await (const entry of handle.values()) {
+              if (entry.kind === 'file' && /\.(md|markdown|txt)$/i.test(entry.name)) {
+                const file = await entry.getFile();
+                const text = await file.text();
+                const title = entry.name.replace(/\.(md|markdown|txt)$/i, '');
+                const notePath = await vault.createNote(parentPath, title);
+                await vault.write(notePath, text);
+              } else if (entry.kind === 'directory' && !entry.name.startsWith('.')) {
+                const folderPath = await vault.createFolder(parentPath, entry.name);
+                await scanDir(entry, folderPath);
+              }
+            }
+          }
+
+          await scanDir(dirHandle, '');
+          get().setVaultName(dirVaultName);
+          await reload();
+        } else if (typeof document !== 'undefined') {
+          const input = document.createElement('input');
+          input.type = 'file';
+          (input as any).webkitdirectory = true;
+          input.multiple = true;
+          input.onchange = async () => {
+            if (input.files && input.files.length > 0) {
+              const files = input.files;
+              const rootDirName = files[0].webkitRelativePath?.split('/')[0] || 'Imported Vault';
+              const { vault } = get();
+              for (let i = 0; i < files.length; i++) {
+                const file = files[i];
+                if (/\.(md|markdown|txt)$/i.test(file.name)) {
+                  const rel = file.webkitRelativePath || file.name;
+                  const parts = rel.split('/').filter(Boolean);
+                  const folderParts = parts.slice(1, -1);
+                  let folder = '';
+                  for (const f of folderParts) {
+                    folder = folder ? `${folder}/${f}` : f;
+                    try { await vault.createFolder(parentOf(folder), f); } catch {}
+                  }
+                  const title = file.name.replace(/\.(md|markdown|txt)$/i, '');
+                  const notePath = await vault.createNote(folder, title);
+                  const text = await file.text();
+                  await vault.write(notePath, text);
+                }
+              }
+              get().setVaultName(rootDirName);
+              await reload();
+            }
+          };
+          input.click();
+        }
+      } catch (err: any) {
+        if (err.name !== 'AbortError') {
+          set({ error: err instanceof Error ? err.message : 'Could not open folder' });
+        }
+      }
     },
 
     toggleExpanded: (path) => set((s) => ({ expanded: { ...s.expanded, [path]: !s.expanded[path] } })),

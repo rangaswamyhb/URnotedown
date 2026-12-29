@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Crepe } from '@milkdown/crepe';
 import { oneDark } from '@codemirror/theme-one-dark';
-import { ChevronRight, Eye, FileCode, PanelLeft, PanelRight, Trash2 } from 'lucide-react';
+import { ChevronRight, Download, Eye, FileCode, PanelLeft, PanelRight, Trash2 } from 'lucide-react';
 import '@milkdown/crepe/theme/common/style.css';
 import '@milkdown/crepe/theme/frame.css';
 import '@milkdown/crepe/theme/frame-dark.css';
@@ -174,6 +174,16 @@ export function Editor() {
               onClick={() => void toggleRaw()}
             >
               {raw ? <Eye size={16} /> : <FileCode size={16} />}
+            </button>
+          )}
+          {selectedNote && (
+            <button
+              className="icon-btn"
+              title="Export note (.md)"
+              aria-label="Export note"
+              onClick={() => useApp.getState().exportCurrentNote()}
+            >
+              <Download size={16} />
             </button>
           )}
           {selectedNote && (

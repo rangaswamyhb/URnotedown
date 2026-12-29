@@ -36,26 +36,35 @@ npm run dev        # http://127.0.0.1:5173
 | `npm run build` | Type-check and build to `dist/` |
 | `npm test` | Unit tests |
 | `node e2e/smoke.mjs` | Browser end-to-end test (needs `npm run dev` running) |
+| `npm run build:desktop` | Build native desktop app for macOS (`.dmg`/`.app`) or Windows (`.exe`/`.msi`) |
+| `npm run build:android` | Build Android release APK & Google Play Store AAB |
+| `npm run build:ios` | Build iOS App Store `.xcarchive` / `.ipa` archive |
 | `npm run cap:sync` | Build web assets and sync with native iOS & Android projects |
 | `npm run cap:open:ios` | Open native iOS project in Xcode (for iPhone / iPad / Mac) |
 | `npm run cap:open:android` | Open native Android project in Android Studio (for Android devices) |
 | `npm run notices` | Regenerate `THIRD-PARTY-NOTICES.md` |
 
-## Multi-Platform Apps
+## Generating Application Installers
 
-### 📱 iPhone (iOS)
-1. Run `npm run cap:open:ios` to open the project in Xcode.
-2. Select your connected iPhone or simulator and click **Run**.
-3. *Alternative (PWA):* Open in mobile Safari and tap **Share > Add to Home Screen**.
+### 🪟 Windows Application (`.exe` / `.msi`)
+- **Local build:** Run `npm run build:desktop` on a Windows machine (requires Rust & Tauri CLI). Generates `.exe` installer and `.msi` in `src-tauri/target/release/bundle/`.
+- **Automated CI/CD:** Push to GitHub — the included GitHub Actions workflow (`.github/workflows/build-all-platforms.yml`) automatically builds the `.exe` and `.msi` on Windows runners and uploads them as downloadable artifacts.
 
-### 🤖 Android
-1. Run `npm run cap:open:android` to open in Android Studio.
-2. Connect your Android phone or emulator and click **Run**.
-3. *Alternative (PWA):* Open in Chrome on Android and tap **Install App**.
+### 🍏 Apple MacBook macOS Application (`.dmg` / `.app`)
+- **Local build:** Run `npm run build:desktop` on macOS. Generates `.dmg` installer and `.app` bundle in `src-tauri/target/release/bundle/dmg/`.
+- **Automated CI/CD:** The GitHub Actions workflow builds the `.dmg` and `.app` on `macos-latest` runners.
 
-### 💻 MacBook (macOS) & 🪟 Windows
-- **Native Desktop (Tauri / Xcode):** Run via the Tauri configuration (`src-tauri/`) or iOS/macOS Xcode target.
-- **PWA Desktop:** Open in Chrome, Edge, or Safari and click the **Install App** icon in the address bar.
+### 📱 iPhone iOS App Store (`.ipa` / `.xcarchive`)
+- **Local build:**
+  1. Run `npm run cap:open:ios` to launch Xcode, or run `npm run build:ios`.
+  2. In Xcode: Select **Product > Archive** to produce the iOS App Store build for TestFlight & App Store distribution.
+- **Automated CI/CD:** The GitHub Actions workflow automatically compiles and archives the iOS App (`build/App.xcarchive`).
+
+### 🤖 Android & Google Play Store (`.apk` / `.aab`)
+- **Local build:**
+  - Run `npm run build:android` to generate both the standalone release APK (`android/app/build/outputs/apk/release/`) and the Google Play Store Android App Bundle AAB (`android/app/build/outputs/bundle/release/`).
+  - Or run `npm run cap:open:android` to build and test directly in Android Studio.
+- **Automated CI/CD:** The GitHub Actions workflow automatically builds both `.apk` and `.aab` artifacts.
 
 ## Notes on privacy
 

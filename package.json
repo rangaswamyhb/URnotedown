@@ -15,7 +15,11 @@
     "notices": "node scripts/third-party-notices.mjs",
     "cap:sync": "npm run build && npx cap sync",
     "cap:open:ios": "npm run build && npx cap open ios",
-    "cap:open:android": "npm run build && npx cap open android"
+    "cap:open:android": "npm run build && npx cap open android",
+    "build:desktop": "npm run build && tauri build",
+    "build:android": "npm run cap:sync && cd android && ./gradlew assembleRelease bundleRelease",
+    "build:ios": "npm run cap:sync && xcodebuild -workspace ios/App/App.xcworkspace -scheme App -configuration Release -destination 'generic/platform=iOS' -archivePath build/App.xcarchive archive CODE_SIGNING_ALLOWED=NO",
+    "tauri": "tauri"
   },
   "dependencies": {
     "@capacitor/android": "^9.2.1",
@@ -31,6 +35,7 @@
     "zustand": "^5.1.1"
   },
   "devDependencies": {
+    "@tauri-apps/cli": "^2.13.1",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.4.0",

@@ -3,6 +3,7 @@ import { ChevronDown, ChevronRight, Folder, FolderOpen, FolderPlus, List, Notebo
 import { useApp } from '../store';
 import { buildFolderTree, countNotes, type FolderNode } from '../vault/tree';
 import { PaneToggle } from './PaneToggle';
+import { FileMenu } from './FileMenu';
 
 function InlineInput({
   initial = '',
@@ -165,6 +166,7 @@ export function Sidebar() {
           <button className="icon-btn" title="New folder" aria-label="New folder" onClick={() => setCreatingIn('')}>
             <FolderPlus size={16} />
           </button>
+          <FileMenu />
         </div>
       </div>
       <div className="tree" role="tree">

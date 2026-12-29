@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { visibleNotes } from './store';
+import { useApp, visibleNotes } from './store';
 import type { VaultEntry } from './vault/types';
 
 describe('visibleNotes sorting', () => {
@@ -34,5 +34,18 @@ describe('visibleNotes sorting', () => {
   it('filters by selected folder and sorts results', () => {
     const notes = visibleNotes({ entries, contents: {}, selectedFolder: '', query: '', sortBy: 'title-asc' });
     expect(notes.map((n) => n.path)).toEqual(['Apple.md', 'Banana.md', 'cherry.md']);
+  });
+
+  it('manages recents and vault name', () => {
+    const state = useApp.getState();
+    state.setVaultName('Projects');
+    expect(useApp.getState().vaultName).toBe('Projects');
+
+    state.addRecent('Apple.md');
+    expect(useApp.getState().recents.length).toBeGreaterThanOrEqual(1);
+    expect(useApp.getState().recents[0].title).toBe('Apple');
+
+    state.clearRecents();
+    expect(useApp.getState().recents).toEqual([]);
   });
 });

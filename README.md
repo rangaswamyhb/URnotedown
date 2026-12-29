@@ -25,24 +25,27 @@
 
 You need [Node.js](https://nodejs.org) 22.12 or newer.
 
+### Quick Start with `./urmarkdown`
+
 ```bash
-npm install
-npm run dev        # http://127.0.0.1:5173
+# 1. Start working on the project (installs all dependencies, syncs tools, starts dev server)
+./urmarkdown workon
+
+# 2. Build application packages for all platforms (macOS .dmg, Windows .exe, Android, iOS, Web)
+./urmarkdown build
 ```
 
 | Command | What it does |
 | --- | --- |
-| `npm run dev` | Start the dev server (local only) |
-| `npm run build` | Type-check and build to `dist/` |
-| `npm test` | Unit tests |
-| `node e2e/smoke.mjs` | Browser end-to-end test (needs `npm run dev` running) |
-| `npm run build:desktop` | Build native desktop app for macOS (`.dmg`/`.app`) or Windows (`.exe`/`.msi`) |
-| `npm run build:android` | Build Android release APK & Google Play Store AAB |
-| `npm run build:ios` | Build iOS App Store `.xcarchive` / `.ipa` archive |
-| `npm run cap:sync` | Build web assets and sync with native iOS & Android projects |
+| `./urmarkdown workon` | Set up dependencies, verify environment, and launch dev server (`127.0.0.1:5173`) |
+| `./urmarkdown build` | Build application packages for all targets |
+| `./urmarkdown build mac` | Build macOS Apple installable application (`.dmg` & `.app`) |
+| `./urmarkdown build win` | Build Windows executable installer (`.exe` & `.msi`) |
+| `./urmarkdown build android` | Build Android APK and Google Play Store AAB |
+| `./urmarkdown build ios` | Build iOS App Store archive (`.xcarchive`) |
+| `./urmarkdown test` | Run all unit test suites |
 | `npm run cap:open:ios` | Open native iOS project in Xcode (for iPhone / iPad / Mac) |
 | `npm run cap:open:android` | Open native Android project in Android Studio (for Android devices) |
-| `npm run notices` | Regenerate `THIRD-PARTY-NOTICES.md` |
 
 ## Generating Application Installers
 

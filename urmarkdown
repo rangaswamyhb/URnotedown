@@ -1,0 +1,225 @@
+#!/usr/bin/env bash
+# ==============================================================================
+# URnotedown / urmarkdown - Developer & Build CLI Tool
+# Usage:
+#   ./urmarkdown workon          Set up and start the development environment
+#   ./urmarkdown build           Build all platform artifacts (web, desktop, mobile)
+#   ./urmarkdown build <target>  Build specific target: mac | dmg | win | android | ios | web
+#   ./urmarkdown test            Run unit test suites
+# ==============================================================================
+
+set -e
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "$SCRIPT_DIR"
+
+BOLD="\033[1m"
+GREEN="\033[0;32m"
+BLUE="\033[0;34m"
+YELLOW="\033[1;33m"
+RED="\033[0;31m"
+NC="\033[0m"
+
+log_info() { echo -e "${BLUE}${BOLD}[INFO]${NC} $1"; }
+log_success() { echo -e "${GREEN}${BOLD}[SUCCESS]${NC} $1"; }
+log_warn() { echo -e "${YELLOW}${BOLD}[WARN]${NC} $1"; }
+log_error() { echo -e "${RED}${BOLD}[ERROR]${NC} $1"; }
+
+ensure_node() {
+  if ! command -v node >/dev/null 2>&1; then
+    log_error "Node.js is not installed. Please install Node.js 22+ from https://nodejs.org"
+    exit 1
+  fi
+  if ! command -v npm >/dev/null 2>&1; then
+    log_error "npm is not installed."
+    exit 1
+  fi
+}
+
+ensure_rust() {
+  if ! command -v cargo >/dev/null 2>&1; then
+    if [ -f "$HOME/.cargo/env" ]; then
+      # Source cargo if installed in user profile
+      . "$HOME/.cargo/env"
+    fi
+  fi
+
+  if ! command -v cargo >/dev/null 2>&1; then
+    log_warn "Rust/Cargo is required to compile native macOS (.dmg) & Windows (.exe) desktop apps."
+    echo -e "${YELLOW}Installing Rust via rustup now...${NC}"
+    curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
+    if [ -f "$HOME/.cargo/env" ]; then
+      . "$HOME/.cargo/env"
+    fi
+    if command -v cargo >/dev/null 2>&1; then
+      log_success "Rust installed successfully: $(rustc --version)"
+    else
+      log_warn "Rust installation completed. You may need to run: source \$HOME/.cargo/env"
+    fi
+  else
+    log_success "Rust is ready: $(rustc --version)"
+  fi
+}
+
+cmd_workon() {
+  log_info "Setting up development environment for URnotedown..."
+  ensure_node
+
+  echo -e "\n${BOLD}1. Checking & Installing Node Dependencies...${NC}"
+  npm install
+
+  echo -e "\n${BOLD}2. Checking Rust Toolchain (for Desktop .dmg / .exe)...${NC}"
+  ensure_rust
+
+  echo -e "\n${BOLD}3. Running Typecheck & Unit Tests...${NC}"
+  npm run typecheck
+  npm test
+
+  echo -e "\n${BOLD}4. Syncing Native Platforms (iOS & Android)...${NC}"
+  npm run cap:sync
+
+  echo -e "\n${GREEN}${BOLD}✓ Environment is ready!${NC}"
+  echo -e "${BLUE}Starting local dev server at http://127.0.0.1:5173...${NC}\n"
+  npm run dev
+}
+
+cmd_build_web() {
+  log_info "Building web distribution to dist/..."
+  ensure_node
+  npm run typecheck
+  npm run build
+  log_success "Web build complete in dist/"
+}
+
+cmd_build_desktop() {
+  log_info "Building Native Desktop Application (.dmg on macOS / .exe on Windows)..."
+  ensure_node
+  ensure_rust
+  npm run build
+  npx tauri build
+  log_success "Desktop build complete!"
+  if [[ "$OSTYPE" == "darwin"* ]]; then
+    log_info "Generated macOS .dmg located in: src-tauri/target/release/bundle/dmg/"
+  elif [[ "$OSTYPE" == "msys"* || "$OSTYPE" == "cygwin"* || "$OSTYPE" == "win32"* ]]; then
+    log_info "Generated Windows .exe located in: src-tauri/target/release/bundle/nsis/"
+  fi
+}
+
+cmd_build_android() {
+  log_info "Building Android Release APK and Google Play AAB Bundle..."
+  ensure_node
+  npm run cap:sync
+  if [ -d "android" ]; then
+    cd android
+    chmod +x ./gradlew
+    ./gradlew assembleRelease bundleRelease
+    cd ..
+    log_success "Android APK generated: android/app/build/outputs/apk/release/app-release-unsigned.apk"
+    log_success "Android Play Store AAB generated: android/app/build/outputs/bundle/release/app-release.aab"
+  else
+    log_error "android/ directory not found."
+    exit 1
+  fi
+}
+
+cmd_build_ios() {
+  log_info "Building iOS Application Archive..."
+  ensure_node
+  npm run cap:sync
+  if ! command -v xcodebuild >/dev/null 2>&1; then
+    log_error "xcodebuild is not available. Please install Xcode from the Mac App Store."
+    exit 1
+  fi
+  xcodebuild -workspace ios/App/App.xcworkspace \
+    -scheme App \
+    -configuration Release \
+    -destination 'generic/platform=iOS' \
+    -archivePath build/App.xcarchive \
+    archive \
+    CODE_SIGNING_ALLOWED=NO
+  log_success "iOS App Archive generated at: build/App.xcarchive"
+}
+
+cmd_build_all() {
+  log_info "Building all platform packages..."
+  cmd_build_web
+
+  if command -v cargo >/dev/null 2>&1 || [ -f "$HOME/.cargo/env" ]; then
+    cmd_build_desktop || log_warn "Desktop build skipped or failed."
+  fi
+
+  if [[ "$OSTYPE" == "darwin"* ]] && command -v xcodebuild >/dev/null 2>&1; then
+    cmd_build_ios || log_warn "iOS build skipped."
+  fi
+
+  if command -v javac >/dev/null 2>&1 || [ -n "$JAVA_HOME" ]; then
+    cmd_build_android || log_warn "Android build skipped."
+  fi
+
+  log_success "All platform builds processed!"
+}
+
+show_help() {
+  echo -e "${BOLD}URnotedown CLI Tool (./urmarkdown)${NC}"
+  echo ""
+  echo "Usage:"
+  echo "  ./urmarkdown workon          Set up dependencies, verify environment, and start dev server"
+  echo "  ./urmarkdown build           Build packages (desktop, mobile, and web)"
+  echo "  ./urmarkdown build <target>  Build specific target:"
+  echo "                                 mac | dmg     - macOS .dmg & .app"
+  echo "                                 win | exe     - Windows .exe installer"
+  echo "                                 android | apk - Android APK & Google Play AAB"
+  echo "                                 ios           - iOS App Store Xcode archive"
+  echo "                                 web           - Static web distribution (dist/)"
+  echo "                                 all           - Build all available platforms"
+  echo "  ./urmarkdown test            Run unit test suite"
+  echo "  ./urmarkdown help            Show this help message"
+  echo ""
+}
+
+# Main Command Dispatcher
+case "$1" in
+  workon|dev)
+    cmd_workon
+    ;;
+  build)
+    TARGET="${2:-all}"
+    case "$TARGET" in
+      mac|dmg|macos|desktop)
+        cmd_build_desktop
+        ;;
+      win|exe|windows)
+        cmd_build_desktop
+        ;;
+      android|apk|aab)
+        cmd_build_android
+        ;;
+      ios|ipa)
+        cmd_build_ios
+        ;;
+      web|dist)
+        cmd_build_web
+        ;;
+      all)
+        cmd_build_all
+        ;;
+      *)
+        log_error "Unknown build target: $TARGET"
+        echo "Valid targets: mac, dmg, win, android, apk, ios, web, all"
+        exit 1
+        ;;
+    esac
+    ;;
+  test)
+    ensure_node
+    npm test
+    ;;
+  help|--help|-h|"")
+    show_help
+    ;;
+  *)
+    log_error "Unknown command: $1"
+    show_help
+    exit 1
+    ;;
+esac

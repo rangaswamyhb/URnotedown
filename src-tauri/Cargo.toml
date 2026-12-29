@@ -1,0 +1,18 @@
+[package]
+name = "urnotedown"
+version = "0.1.0"
+description = "URnotedown - cross-platform markdown notes app"
+authors = ["Rangaswamy H B <rangaswamyhb97@gmail.com>"]
+edition = "2021"
+
+[lib]
+name = "urnotedown_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
